@@ -1,0 +1,27 @@
+:root {
+  font-family: "Segoe UI", "Roboto", "Arial", sans-serif;
+  color: #4B2E1F;
+  background-color: #F8F3EC;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: #F8F3EC;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+}

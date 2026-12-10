@@ -1,0 +1,35 @@
+name: sigocalco-frontend-qa
+
+services:
+  frontend:
+    image: sigocalco/frontend:qa
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BUILD_MODE: qa
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:5100:8080"
+
+    read_only: true
+
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+
+    security_opt:
+      - no-new-privileges:true
+
+    pids_limit: 128
+
+    networks:
+      - qa_internal
+
+networks:
+  qa_internal:
+    driver: bridge

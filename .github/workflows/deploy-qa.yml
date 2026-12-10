@@ -1,0 +1,145 @@
+name: Deploy Frontend QA
+
+on:
+  push:
+    branches:
+      - qa
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: sigocalco-frontend-qa
+  cancel-in-progress: false
+
+jobs:
+  deploy-qa:
+    if: github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    environment: qa
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: Build frontend QA
+        run: npm run build:qa
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: calco-sa-508817
+          workload_identity_provider: projects/535758237367/locations/global/workloadIdentityPools/sigocalco-gh/providers/github
+          service_account: sa-calco-administrative@calco-sa-508817.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Configure SSH
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_HOST_KEY: ${{ secrets.VM_HOST_KEY }}
+        run: |
+          set -Eeuo pipefail
+
+          install -d -m 700 ~/.ssh
+
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$VM_HOST_KEY" > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/known_hosts
+
+          cat > ~/.ssh/config <<'SSH'
+          Host sigocalco-vm
+            HostName 127.0.0.1
+            User calco-sa
+            Port 2222
+            IdentityFile ~/.ssh/id_ed25519
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+          SSH
+
+          chmod 600 ~/.ssh/config
+
+      - name: Sync and deploy via IAP and SSH
+        run: |
+          set -Eeuo pipefail
+
+          gcloud compute start-iap-tunnel calco-administrative 22 \
+            --project=calco-sa-508817 \
+            --zone=us-central1-a \
+            --local-host-port=localhost:2222 \
+            > "$RUNNER_TEMP/iap.log" 2>&1 < /dev/null &
+
+          tunnel_pid=$!
+          trap 'kill "$tunnel_pid" 2>/dev/null || true' EXIT
+
+          for i in {1..30}; do
+            if nc -z 127.0.0.1 2222; then break; fi
+            sleep 2
+          done
+
+          if ! nc -z 127.0.0.1 2222; then
+            cat "$RUNNER_TEMP/iap.log"
+            exit 1
+          fi
+
+          rsync -az --delete \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='node_modules/' \
+            --exclude='dist/' \
+            --exclude='.vscode/' \
+            --exclude='.env*' \
+            --exclude='gha-creds-*.json' \
+            --exclude='*.pem' \
+            --exclude='*.key' \
+            ./ sigocalco-vm:/opt/apps/sigocalco/frontend/qa/
+
+          ssh -T sigocalco-vm 'bash -se' <<'REMOTE'
+          set -Eeuo pipefail
+
+          cd /opt/apps/sigocalco/frontend/qa
+
+          docker compose -f docker-compose.qa.yml config --quiet
+
+          docker compose -f docker-compose.qa.yml up -d --build --remove-orphans
+
+          sleep 5
+
+          docker compose -f docker-compose.qa.yml ps
+
+          for i in {1..15}; do
+            if curl -fsS --max-time 5 http://127.0.0.1:5100/ > /dev/null; then
+              sleep 10
+
+              if curl -fsS --max-time 5 http://127.0.0.1:5100/ > /dev/null; then
+                echo "Frontend QA deployed successfully."
+                exit 0
+              fi
+            fi
+
+            sleep 2
+          done
+
+          docker compose -f docker-compose.qa.yml logs --tail 50 frontend
+          exit 1
+          REMOTE
