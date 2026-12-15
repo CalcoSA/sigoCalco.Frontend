@@ -1,4 +1,4 @@
-import type { AuthSession, AuthUser, LoginRequest, } from "../models/auth.model";
+import type { AuthSession, AuthUser, IntranetAccessRequest, LoginRequest, } from "../models/auth.model";
 import type { MenuOption } from "../models/menu-option.model";
 import { createContext, useContext } from "react";
 
@@ -9,6 +9,7 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
 
   login: (credentials: LoginRequest) => Promise<void>;
+  intranetAccess: (request: IntranetAccessRequest) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (path: string) => boolean;
   getModuleOptions: (modulePath: string) => MenuOption[];

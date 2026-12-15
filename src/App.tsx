@@ -15,6 +15,7 @@ import { ModuleOptionPage } from "./pages/ModuleOptionPage";
 import { RolesPage } from "./pages/configuration/RolesPage";
 import { UsersPage } from "./pages/configuration/UsersPage";
 import { LibraryPage } from "./pages/library/LibraryPage";
+import { SsoPage } from "./pages/configuration/SsoPage";
 import { Navigate, Route, Routes, } from "react-router";
 import { PublicRoute } from "./components/PublicRoute";
 import { PortalLayout } from "./layouts/PortalLayout";
@@ -25,6 +26,7 @@ import { HomePage } from "./pages/HomePage";
 export default function App() {
   return (
     <Routes>
+      <Route path="/sso" element={<SsoPage />} />
       <Route element={<PublicRoute />}>
         <Route path="/" element={<LoginPage />} />
       </Route>
