@@ -8,7 +8,9 @@ export type TemplateContentType =
   | "LISTA"
   | "TABLA"
   | "FORMULARIO"
-  | "PARTICIPANTES";
+  | "PARTICIPANTES"
+  | "ENCABEZADO"
+  | "FIRMA";
 
 export type TemplateFieldType =
   | "text"
@@ -38,6 +40,24 @@ export interface TemplateTableColumn {
   label: string;
 }
 
+export interface TemplateHeaderConfiguration {
+  macroprocess: string;
+  code: string;
+}
+
+export interface TemplateSigner {
+  key: string;
+  label: string;
+  required: boolean;
+  requireName: boolean;
+  requireIdentification: boolean;
+}
+
+export interface TemplateSignatureConfiguration {
+  columns: number;
+  signers: TemplateSigner[];
+}
+
 export interface TemplateTableConfiguration {
   columns: TemplateTableColumn[];
 }
@@ -51,6 +71,8 @@ export interface TemplateSectionRequest {
     | TemplateFormConfiguration
     | TemplateTextConfiguration
     | TemplateTableConfiguration
+    | TemplateHeaderConfiguration
+    | TemplateSignatureConfiguration
     | null;
 }
 
@@ -83,18 +105,22 @@ export interface TemplateEditorSection {
   textMode: TemplateTextMode;
   tableColumns: TemplateTableColumn[];
   defaultText: string;
+  header?: TemplateHeaderConfiguration;
+  signature?: TemplateSignatureConfiguration;
 }
 
 export const TEMPLATE_CONTENT_TYPES: {
   value: TemplateContentType;
   label: string;
 }[] = [
+  { value: "ENCABEZADO", label: "Encabezado" },
   { value: "SUBTITULO", label: "Subtítulo" },
   { value: "TEXTO", label: "Texto" },
   { value: "LISTA", label: "Lista" },
   { value: "TABLA", label: "Tabla" },
   { value: "FORMULARIO", label: "Formulario" },
   { value: "PARTICIPANTES", label: "Participantes" },
+  { value: "FIRMA", label: "Firma" },
 ];
 
 export const TEMPLATE_FIELD_TYPES: {
@@ -114,9 +140,38 @@ export const DEFAULT_TABLE_COLUMNS: TemplateTableColumn[] = [
 ];
 
 export function resolveTableColumns(configuration: TemplateSectionRequest["configurationJson"]): TemplateTableColumn[] {
-  return configuration && "columns" in configuration
-    ? configuration.columns
-    : DEFAULT_TABLE_COLUMNS;
+  return configuration && "columns" in configuration &&
+    Array.isArray(configuration.columns)
+      ? configuration.columns
+      : DEFAULT_TABLE_COLUMNS;
+}
+
+export function resolveHeaderConfiguration(configuration: TemplateSectionRequest["configurationJson"]): TemplateHeaderConfiguration {
+  if (configuration && "macroprocess" in configuration && "code" in configuration) {
+    return {
+      macroprocess: configuration.macroprocess,
+      code: configuration.code,
+    };
+  }
+
+  return {
+    macroprocess: "",
+    code: "",
+  };
+}
+
+export function resolveSignatureConfiguration(configuration: TemplateSectionRequest["configurationJson"]): TemplateSignatureConfiguration {
+  if (configuration && "columns" in configuration && typeof configuration.columns === "number" && "signers" in configuration && Array.isArray(configuration.signers)) {
+    return {
+      columns: configuration.columns,
+      signers: configuration.signers,
+    };
+  }
+
+  return {
+    columns: 2,
+    signers: [],
+  };
 }
 
 export interface TemplateVersion {
