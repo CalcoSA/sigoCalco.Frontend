@@ -1,12 +1,12 @@
-import { Alert, Box, Button, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControl, InputLabel, Menu, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Typography, } from "@mui/material";
+import { Alert, Box, Button, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, Menu, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Typography, } from "@mui/material";
 import type { TemplateItem, TemplateScope, TemplateVersion, TemplateVersionDetail } from "../../models/template.model";
 import { ResponseModal, type ResponseModalData } from "../../components/common/ResponseModal";
+import { resolveHeaderConfiguration, resolveSignatureConfiguration, resolveTableColumns } from "../../models/template.model";
 import CleaningServicesOutlinedIcon from "@mui/icons-material/CleaningServicesOutlined";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import NoteAddOutlinedIcon from "@mui/icons-material/NoteAddOutlined";
 import SearchOutlinedIcon from "@mui/icons-material/SearchOutlined";
-import { resolveTableColumns } from "../../models/template.model";
 import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
 import type { MeetingsPage } from "../../models/pagination.model";
 import { templateService } from "../../services/templateService";
@@ -221,6 +221,7 @@ export function TemplatePage() {
 
   const items = pageData?.items ?? [];
   const total = pageData?.totalCount ?? 0;
+  const hasHeader = selectedVersionDetail?.sections.some((section) => section.contentType === "ENCABEZADO" ) ?? false;
 
   return (
     <Container maxWidth={false} sx={{ width: "100%", maxWidth: 1320, mx: "auto", px: { xs: 2, sm: 3 }, pb: 3, }}>
@@ -311,7 +312,8 @@ export function TemplatePage() {
                 </TableHead>
                 <TableBody>
                   {items.map((template) => {
-                    const version = template.versions[0];
+                    const version = [...template.versions]
+                      .sort((a, b) => b.versionNumber - a.versionNumber)[0];
 
                     return (
                       <TableRow key={template.templateId} hover>
@@ -349,7 +351,7 @@ export function TemplatePage() {
                             <Button variant="outlined" startIcon={<VisibilityOutlinedIcon />} onClick={(event) => void handleOpenVersions(event, template.templateId)} sx={{ ...outlineButtonSx, whiteSpace: "nowrap", }}>
                               Versiones
                             </Button>
-                            <Button component={Link} to={`/actas/plantillas/${template.templateId}/versiones/nueva`} state={{ templateName: template.name }} variant="outlined" startIcon={<NoteAddOutlinedIcon />} sx={{ ...outlineButtonSx, whiteSpace: "nowrap", }}>
+                            <Button component={Link} to={`/actas/plantillas/${template.templateId}/versiones/nueva`} variant="outlined" startIcon={<NoteAddOutlinedIcon />} sx={{ ...outlineButtonSx, whiteSpace: "nowrap", }}>
                               Crear versión
                             </Button>
                           </Box>
@@ -399,7 +401,7 @@ export function TemplatePage() {
                       <Button variant="outlined" size="small" startIcon={<VisibilityOutlinedIcon />} onClick={(event) => void handleOpenVersions(event, template.templateId)} sx={outlineButtonSx}>
                         Versiones
                       </Button>
-                      <Button component={Link} to={`/actas/plantillas/${template.templateId}/versiones/nueva`} state={{ templateName: template.name }} variant="outlined" size="small" startIcon={<NoteAddOutlinedIcon />} sx={outlineButtonSx}>
+                      <Button component={Link} to={`/actas/plantillas/${template.templateId}/versiones/nueva`} variant="outlined" size="small" startIcon={<NoteAddOutlinedIcon />} sx={outlineButtonSx}>
                         Crear versión
                       </Button>
                     </Box>
@@ -517,16 +519,25 @@ export function TemplatePage() {
           ) : selectedVersionDetail ? (
             <Box sx={{ bgcolor: "#FFFFFF", border: "1px solid #E0CDBB", boxShadow: "0 5px 20px rgba(75,46,31,0.10)", width: "100%", maxWidth: 520, minHeight: 620, mx: "auto", p: { xs: 2, sm: 4 }, overflowWrap: "anywhere", }}>
               <Box sx={{ mb: 3 }}>
-                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, width: "100%", }}>
-                  <Box component="img" src="/images/MonedaCrepes.png" alt="Crepes & Waffles" sx={{ width: { xs: 35, sm: 43 }, height: { xs: 35, sm: 43 }, objectFit: "contain", flexShrink: 0, }} />
-                  <Typography sx={{ fontSize: { xs: 8, sm: 10 }, fontWeight: 700, color: "#4B2E1F", letterSpacing: 0.4, textAlign: "right", lineHeight: 1.4, maxWidth: "80%", }}>
-                    COMPAÑÍA DE ALIMENTOS COLOMBIANOS CALCO S.A.
-                  </Typography>
-                </Box>
-                <Divider sx={{ my: 2, borderColor: "#EAD9C9", }} />
-                <Typography sx={{ fontSize: 12, color: "#4B2E1F", textAlign: "center", lineHeight: 1.5, overflowWrap: "anywhere", }}>
-                  {selectedVersionDetail.name}
-                </Typography>
+                {!hasHeader && (
+                  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "55px minmax(0, 1fr)", sm: "75px minmax(0, 1fr)", }, border: "1px solid #4B2E1F", width: "100%", mb: 3, }}>
+                    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", borderRight: "1px solid #4B2E1F", p: 1, }}>
+                      <Box component="img" src="/images/MonedaCrepes.png" alt="Crepes & Waffles" sx={{ width: { xs: 40, sm: 55 }, maxWidth: "100%", height: "auto", objectFit: "contain", }} />
+                    </Box>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Box sx={{ p: 1, minHeight: 34, display: "flex", alignItems: "center", justifyContent: "center", borderBottom: "1px solid #4B2E1F", }}>
+                        <Typography sx={{ fontSize: { xs: 8, sm: 10 }, fontWeight: 700, color: "#4B2E1F", textAlign: "center", }}>
+                          COMPAÑÍA DE ALIMENTOS COLOMBIANOS CALCO S.A.
+                        </Typography>
+                      </Box>
+                      <Box sx={{ p: 1, minHeight: 34 }}>
+                        <Typography sx={{ fontSize: { xs: 9, sm: 12 }, fontWeight: 800, color: "#4B2E1F", textAlign: "center", overflowWrap: "anywhere", }}>
+                          {selectedVersionDetail.name}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  </Box>
+                )}
               </Box>
               {selectedVersionDetail.sections.length === 0 ? (
                 <Typography sx={{ color: "#A38B7A", fontSize: 13, textAlign: "center", mt: 8, }}>
@@ -538,25 +549,43 @@ export function TemplatePage() {
                   .map((section) => (
                     <SectionPreview
                       key={section.templateSectionId}
+                      templateName={selectedVersionDetail.name}
+                      versionNumber={selectedVersionDetail.versionNumber}
+                      createdAt={selectedVersionDetail.createdAt}
                       section={{
                         id: String(section.templateSectionId),
                         title: section.title,
                         contentType: section.contentType,
                         isRequired: section.isRequired,
-
                         fields:
                           section.contentType === "FORMULARIO" &&
-                          section.configurationJson && "fields" in section.configurationJson ? section.configurationJson.fields : [],
-
+                          section.configurationJson &&
+                          "fields" in section.configurationJson
+                            ? section.configurationJson.fields
+                            : [],
                         textMode:
                           section.contentType === "TEXTO" &&
-                          section.configurationJson && "mode" in section.configurationJson ? section.configurationJson.mode : "EDITABLE",
-
+                          section.configurationJson &&
+                          "mode" in section.configurationJson
+                            ? section.configurationJson.mode
+                            : "EDITABLE",
                         tableColumns: resolveTableColumns(section.configurationJson),
-
                         defaultText:
                           section.contentType === "TEXTO" &&
-                          section.configurationJson && "defaultText" in section.configurationJson ? section.configurationJson.defaultText : "",
+                          section.configurationJson &&
+                          "defaultText" in section.configurationJson
+                            ? section.configurationJson.defaultText
+                            : "",
+                        header:
+                          section.contentType === "ENCABEZADO"
+                            ? resolveHeaderConfiguration(
+                                section.configurationJson
+                              )
+                            : undefined,
+                        signature:
+                          section.contentType === "FIRMA"
+                            ? resolveSignatureConfiguration(section.configurationJson)
+                            : undefined,
                       }}
                     />
                   ))

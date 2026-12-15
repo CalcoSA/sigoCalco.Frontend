@@ -36,3 +36,9 @@ export interface ApiErrorResult {
   sessionExpiresAt?: string | null;
   retryAfterSeconds?: number | null;
 }
+
+export interface IntranetAccessRequest {
+  userLogin: string;
+  ts: number;
+  sig: string;
+}
