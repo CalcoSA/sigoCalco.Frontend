@@ -275,6 +275,11 @@ function createInitialDraft(
         kind: "PARTICIPANTES",
         participants: [createEmptyParticipant()],
       };
+    
+    default:
+      throw new Error(
+        `Tipo de sección aún no implementado: ${section.contentType}`
+      );
   }
 }
 

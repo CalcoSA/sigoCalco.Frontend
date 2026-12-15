@@ -1,11 +1,11 @@
-import { Alert, Box, Button, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Paper, Typography, } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Typography, } from "@mui/material";
+import { resolveHeaderConfiguration, resolveSignatureConfiguration, resolveTableColumns } from "../../models/template.model";
 import type { TemplateCreatedSection, TemplateEditorSection, TemplateVersionDetail } from "../../models/template.model";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import ArrowBackOutlinedIcon from "@mui/icons-material/ArrowBackOutlined";
 import NoteAddOutlinedIcon from "@mui/icons-material/NoteAddOutlined";
 import type { AvailableActaTemplate } from "../../models/acta.model";
-import { resolveTableColumns } from "../../models/template.model";
 import { templateService } from "../../services/templateService";
 import { getErrorMessage } from "../../services/errorService";
 import { actaService } from "../../services/actaService";
@@ -27,9 +27,22 @@ const outlinedButtonSx = {
 };
 
 function toPreviewSection(section: TemplateCreatedSection): TemplateEditorSection {
+
   const configuration = section.configurationJson;
-  const fields = section.contentType === "FORMULARIO" && configuration && "fields" in configuration ? configuration.fields : [];
-  const textConfiguration = section.contentType === "TEXTO" && configuration && "mode" in configuration ? configuration : null;
+
+  const fields =
+    section.contentType === "FORMULARIO" &&
+    configuration &&
+    "fields" in configuration
+      ? configuration.fields
+      : [];
+
+  const textConfiguration =
+    section.contentType === "TEXTO" &&
+    configuration &&
+    "mode" in configuration
+      ? configuration
+      : null;
 
   return {
     id: String(section.templateSectionId),
@@ -40,12 +53,23 @@ function toPreviewSection(section: TemplateCreatedSection): TemplateEditorSectio
     textMode: textConfiguration?.mode ?? "EDITABLE",
     tableColumns: resolveTableColumns(configuration),
     defaultText: textConfiguration?.defaultText ?? "",
+
+    header:
+      section.contentType === "ENCABEZADO"
+        ? resolveHeaderConfiguration(configuration)
+        : undefined,
+
+    signature:
+      section.contentType === "FIRMA"
+        ? resolveSignatureConfiguration(configuration)
+        : undefined,
   };
 }
 
 export function SelectActaTemplatePage() {
 
-  const [selectedVersionDetail, setSelectedVersionDetail] = useState<TemplateVersionDetail | null>(null);
+  const [selectedVersionDetail, setSelectedVersionDetail] = useState<TemplateVersionDetail | null>(null);  
+  const [versionDetails, setVersionDetails] = useState<Record<number, TemplateVersionDetail>>({});
   const [templates, setTemplates] = useState<AvailableActaTemplate[]>([]);
   
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -68,6 +92,35 @@ export function SelectActaTemplatePage() {
         if (!active) return;
 
         setTemplates(result);
+
+        setVersionDetails({});
+
+        const availableTemplates = result.filter((template) => template.canCreateActa);
+
+        const details = await Promise.allSettled(
+          availableTemplates.map(async (template) => {
+
+            const response = await templateService.getVersionById(template.templateVersionId);
+
+            if (!response.isSuccess || !response.result) {
+              throw new Error(response.message || "No fue posible consultar la versión.");
+            }
+
+            return response.result;
+          })
+        );
+
+        if (!active) return;
+
+        const loadedDetails: Record<number, TemplateVersionDetail> = {};
+
+        for (const item of details) {
+          if (item.status === "fulfilled") {
+            loadedDetails[item.value.templateVersionId] = item.value;
+          }
+        }
+
+        setVersionDetails(loadedDetails);
       } catch (err) {
         if (!active) return;
 
@@ -109,6 +162,7 @@ export function SelectActaTemplatePage() {
   };
 
   const visibleTemplates = templates.filter((template) => template.canCreateActa);
+  const hasHeader = selectedVersionDetail?.sections.some((section) => section.contentType === "ENCABEZADO") ?? false;
 
   return (
     <Container maxWidth={false} sx={{ width: "100%", maxWidth: 1320, mx: "auto", px: { xs: 2, sm: 3 }, pb: 3, }}>
@@ -140,31 +194,55 @@ export function SelectActaTemplatePage() {
           {visibleTemplates.map((template) => (
             <Paper key={template.templateId} elevation={0} sx={{ border: "1px solid #E0CDBB", borderRadius: 3, bgcolor: "#FFFDF8", overflow: "hidden", transition: "border-color 0.2s, box-shadow 0.2s", "&:hover": { borderColor: "#8B6A55", boxShadow: "0 6px 20px rgba(75,46,31,0.12)", },}}>
               <Box sx={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "stretch", p: 2, textAlign: "left", }}>
-                <Box sx={{ width: "100%", height: 245, bgcolor: "#FFFFFF", border: "1px solid #E0CDBB", boxShadow: "0 3px 10px rgba(75,46,31,0.06)", p: 2, overflow: "hidden", }}>
-                  <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, }}>
-                    <Box component="img" src="/images/MonedaCrepes.png" alt="" sx={{ width: 25, height: 25, objectFit: "contain", }} />
-                    <Typography sx={{ fontSize: 5.5, fontWeight: 700, color: "#4B2E1F", textAlign: "right", }}>
-                      COMPAÑÍA DE ALIMENTOS COLOMBIANOS CALCO S.A.
-                    </Typography>
-                  </Box>
-                  <Divider sx={{ my: 1.5 }} />
-                  <Typography sx={{ fontSize: 8, textAlign: "center", color: "#4B2E1F", mb: 2, overflowWrap: "anywhere", }}>
-                    {template.name}
-                  </Typography>
-                  {[...template.sections]
-                    .sort((a, b) => a.sortOrder - b.sortOrder)
-                    .slice(0, 5)
-                    .map((section) => (
-                      <Box key={section.templateSectionId} sx={{ mb: 1.5 }}>
-                        <Typography sx={{ fontSize: section.contentType === "SUBTITULO" ? 10 : 7, fontWeight: 800, textAlign: section.contentType === "SUBTITULO" ? "center" : "left", color: "#4B2E1F", mb: 0.5, overflowWrap: "anywhere", }}>
-                          {section.contentType === "SUBTITULO" ? "Título del acta" : section.title}
-                        </Typography>
-                        {section.contentType !== "SUBTITULO" && (
-                          <Box sx={{ height: 4, borderBottom: "1px solid #EAD9C9", width: "100%", }} />
-                        )}
-                      </Box>
-                    ))
-                  }
+                <Box sx={{ width: "100%", height: 245, bgcolor: "#FFFFFF", border: "1px solid #E0CDBB", boxShadow: "0 3px 10px rgba(75,46,31,0.06)", overflow: "hidden", position: "relative", }}>
+                  {versionDetails[template.templateVersionId] ? (
+                    <Box sx={{ position: "absolute", top: 0, left: 0, width: "200%", transform: "scale(0.5)", transformOrigin: "top left", p: 3, boxSizing: "border-box", pointerEvents: "none", overflowWrap: "anywhere", }}>
+                      {!versionDetails[template.templateVersionId]
+                        .sections.some(
+                          (section) =>
+                            section.contentType === "ENCABEZADO"
+                        ) && (
+                        <Box sx={{ display: "grid", gridTemplateColumns: "75px minmax(0, 1fr)", border: "1px solid #4B2E1F", mb: 3, }}>
+                          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", borderRight: "1px solid #4B2E1F", p: 1, }}>
+                            <Box component="img" src="/images/MonedaCrepes.png" alt="Crepes & Waffles" sx={{ width: 55, maxWidth: "100%", objectFit: "contain", }} />
+                          </Box>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Box sx={{ p: 1, borderBottom: "1px solid #4B2E1F", }}>
+                              <Typography sx={{ fontSize: 10, fontWeight: 700, textAlign: "center", color: "#4B2E1F", }}>
+                                COMPAÑÍA DE ALIMENTOS COLOMBIANOS CALCO S.A.
+                              </Typography>
+                            </Box>
+                            <Typography sx={{ p: 1, fontSize: 12, fontWeight: 800, textAlign: "center", color: "#4B2E1F", }}>
+                              {versionDetails[template.templateVersionId].name}
+                            </Typography>
+                          </Box>
+                        </Box>
+                      )}
+                      {[...versionDetails[template.templateVersionId].sections]
+                        .sort((a, b) => a.sortOrder - b.sortOrder)
+                        .map((section) => (
+                          <SectionPreview
+                            key={section.templateSectionId}
+                            section={toPreviewSection(section)}
+                            templateName={
+                              versionDetails[template.templateVersionId].name
+                            }
+                            versionNumber={
+                              versionDetails[template.templateVersionId].versionNumber
+                            }
+                            createdAt={
+                              versionDetails[template.templateVersionId].createdAt
+                            }
+                          />
+                        ))}
+                    </Box>
+                  ) : (
+                    <Box sx={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 2, }}>
+                      <Typography sx={{ fontSize: 12, color: "#A38B7A", textAlign: "center", }}>
+                        Vista previa no disponible
+                      </Typography>
+                    </Box>
+                  )}
                 </Box>
                 <Box sx={{ width: "100%", pt: 2 }}>
                   <Typography sx={{ fontWeight: 800, fontSize: 14, color: "#4B2E1F", mb: 1, overflowWrap: "anywhere", }}>
@@ -214,16 +292,25 @@ export function SelectActaTemplatePage() {
             <>
               <Box sx={{ bgcolor: "#FFFFFF", border: "1px solid #E0CDBB", boxShadow: "0 5px 20px rgba(75,46,31,0.10)", width: "100%", maxWidth: 520, minHeight: 620, mx: "auto", p: { xs: 2, sm: 4 }, overflowWrap: "anywhere", }}>
                 <Box sx={{ mb: 3 }}>
-                  <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, width: "100%", }}>
-                    <Box component="img" src="/images/MonedaCrepes.png" alt="Crepes & Waffles" sx={{ width: { xs: 35, sm: 43 }, height: { xs: 35, sm: 43 }, objectFit: "contain", flexShrink: 0, }} />
-                    <Typography sx={{ fontSize: { xs: 8, sm: 10 }, fontWeight: 700, color: "#4B2E1F", letterSpacing: 0.4, textAlign: "right", lineHeight: 1.4, maxWidth: "80%", }}>
-                      COMPAÑÍA DE ALIMENTOS COLOMBIANOS CALCO S.A.
-                    </Typography>
-                  </Box>
-                  <Divider sx={{ my: 2, borderColor: "#EAD9C9", }} />
-                  <Typography sx={{ fontSize: 12, color: "#4B2E1F", textAlign: "center", lineHeight: 1.5, overflowWrap: "anywhere", }}>
-                    {selectedVersionDetail.name}
-                  </Typography>
+                  {!hasHeader && (
+                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "55px minmax(0, 1fr)", sm: "75px minmax(0, 1fr)", }, border: "1px solid #4B2E1F", width: "100%", mb: 3, }}>
+                      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", borderRight: "1px solid #4B2E1F", p: 1, }}>
+                        <Box component="img" src="/images/MonedaCrepes.png" alt="Crepes & Waffles" sx={{ width: { xs: 40, sm: 55 }, maxWidth: "100%", height: "auto", objectFit: "contain", }} />
+                      </Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Box sx={{ p: 1, minHeight: 34, display: "flex", alignItems: "center", justifyContent: "center", borderBottom: "1px solid #4B2E1F", }}>
+                          <Typography sx={{ fontSize: { xs: 8, sm: 10 }, fontWeight: 700, color: "#4B2E1F", textAlign: "center", }}>
+                            COMPAÑÍA DE ALIMENTOS COLOMBIANOS CALCO S.A.
+                          </Typography>
+                        </Box>
+                        <Box sx={{ p: 1, minHeight: 34 }}>
+                          <Typography sx={{ fontSize: { xs: 9, sm: 12 }, fontWeight: 800, color: "#4B2E1F", textAlign: "center", overflowWrap: "anywhere", }}>
+                            {selectedVersionDetail.name}
+                          </Typography>
+                        </Box>
+                      </Box>
+                    </Box>
+                  )}
                 </Box>
                 {selectedVersionDetail.sections.length === 0 ? (
                   <Typography sx={{ color: "#A38B7A", fontSize: 13, textAlign: "center", mt: 8, }}>
@@ -233,7 +320,13 @@ export function SelectActaTemplatePage() {
                   [...selectedVersionDetail.sections]
                     .sort((a, b) => a.sortOrder - b.sortOrder)
                     .map((section) => (
-                      <SectionPreview key={section.templateSectionId} section={toPreviewSection(section)} />
+                      <SectionPreview
+                        key={section.templateSectionId}
+                        section={toPreviewSection(section)}
+                        templateName={selectedVersionDetail.name}
+                        versionNumber={selectedVersionDetail.versionNumber}
+                        createdAt={selectedVersionDetail.createdAt}
+                      />
                     ))
                 )}
               </Box>

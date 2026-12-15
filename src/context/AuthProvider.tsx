@@ -1,6 +1,6 @@
+import { login as loginService, intranetAccess as intranetAccessService, logout as logoutService, registerActivity, } from "../services/authService";
 import { getSession, subscribeSession, registerLocalActivity, isSessionExpired, clearSession, } from "../services/authSession";
-import { login as loginService, logout as logoutService, registerActivity, } from "../services/authService";
-import type { AuthSession, LoginRequest, ApiErrorResult, } from "../models/auth.model";
+import type { AuthSession, LoginRequest, ApiErrorResult, IntranetAccessRequest } from "../models/auth.model";
 import { useCallback, useEffect, useMemo, useState, } from "react";
 import type { ApiResponse, } from "../models/api-response.model";
 import type { MenuOption } from "../models/menu-option.model";
@@ -30,6 +30,8 @@ export function AuthProvider({ children, }: AuthProviderProps) {
   const menuOptions = useMemo(() => session?.menuOptions ?? [], [session]);
 
   const login = useCallback( async (credentials: LoginRequest) => { await loginService(credentials); }, []);
+
+  const intranetAccess = useCallback(async (request: IntranetAccessRequest) => { await intranetAccessService(request); },[]);
   
   const logout = useCallback(async () => { await logoutService(); }, []);  
   
@@ -189,6 +191,7 @@ export function AuthProvider({ children, }: AuthProviderProps) {
       menuOptions,
       isAuthenticated,
       login,
+      intranetAccess,
       logout,
       hasPermission,
       getModuleOptions,
@@ -199,6 +202,7 @@ export function AuthProvider({ children, }: AuthProviderProps) {
       menuOptions,
       isAuthenticated,
       login,
+      intranetAccess,
       logout,
       hasPermission,
       getModuleOptions,
